@@ -8,6 +8,9 @@
 <link rel="icon" href="data:,">
 <title>Илья · 元旦贺卡</title>
 <meta property="og:title" content="Илья · 元旦贺卡">
+<meta property="og:image" content="https://iknow10.github.io/2027-newyear-train/assets/og-train.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://iknow10.github.io/2027-newyear-train/assets/og-train.png">
 <meta property="og:type" content="website">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -27,6 +30,7 @@
     width: 100%; height: 100dvh;
     display: block;
     touch-action: none;
+    -webkit-touch-callout: none;
     cursor: grab;
   }
   #scene:active { cursor: grabbing; }
@@ -76,9 +80,6 @@
     padding: 0;
   }
   .round-btn:active { transform: scale(.94); }
-  .round-btn .off-line { display: none; }
-  .round-btn.muted { color: rgba(255,233,189,.45); }
-  .round-btn.muted .off-line { display: block; }
 
   /* ---------- 祝福文字 ---------- */
   #blessing {
@@ -133,7 +134,10 @@
     bottom: calc(20px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
     z-index: 5;
     pointer-events: none;
-    white-space: nowrap;
+    white-space: normal;
+    max-width: min(94vw, 760px);
+    text-align: center;
+    line-height: 1.55;
     font-size: 13px;
     letter-spacing: .18em;
     color: #ffe9bd;
@@ -390,14 +394,6 @@
 <div id="countdown" aria-live="off">距 2027 还有 <b id="cd-text">…</b></div>
 
 <div class="top-btns">
-  <button class="round-btn muted" id="music-btn" type="button" aria-label="音乐开关" aria-pressed="false">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M9 18V6l10-2v11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="6.5" cy="18" r="2.6" fill="currentColor"/>
-      <circle cx="16.5" cy="15" r="2.6" fill="currentColor"/>
-      <path class="off-line" d="M3 3l18 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-    </svg>
-  </button>
   <button class="round-btn" id="fs-btn" type="button" aria-label="全屏">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
@@ -412,7 +408,7 @@
   <p id="signature" class="fade-item">—— Илья</p>
 </div>
 
-<p id="hint">点放许愿灯 · 集满 5 盏成星河 · 拖动环绕</p>
+<p id="hint">点火车小乘客挥手 · 点天空放烟花 · 点下方放许愿灯集满 5 盏成星河 · 长按金粉雨 · 拖动环绕</p>
 <div id="wish-counter" aria-live="polite">心愿星<span class="stars" id="wish-stars">☆☆☆☆☆</span></div>
 <div id="star-banner" aria-live="polite">
   <p class="banner-title" id="banner-title">满天星河为你亮起</p>
@@ -542,7 +538,8 @@
         cdBox.innerHTML = "跨年倒计时 <b>" + remain + "</b> 秒";
         if (typeof spawnFirework === "function" && typeof fireworks !== "undefined" && fireworks) {
           spawnFirework();
-          spawnGold(26);
+          setTimeout(function () { spawnFirework(); }, 320);
+          spawnGold(40);
         }
       }
       return;
@@ -643,8 +640,8 @@
   var lastShoot = 0;
   var fireworks = [];    // 烟花粒子，上限 460
   var goldRain = [];     // 金粉雨，上限 180
-  var whistleRings = []; // 鸣笛光环，上限 10
-  var musicNotes = [];   // 鸣笛音符，上限 8
+  var whistleRings = []; // 鸣笛光环，上限 14
+  var noteGlyphs = [];   // 鸣笛音符字形，上限 12
   var wishStars = [];    // 灯笼化作的心愿星，上限 20
   var riverStars = [];   // 集满 5 盏时的满天星河，上限 130
   var wishCount = 0;
@@ -652,6 +649,9 @@
   var celebrating = false;
   var lastFireworkAt = -9;
   var lastWhistleAt = -9;
+  var trainHit = null;        // 每帧更新的火车位置，供点火车判定
+  var waveBoostUntil = 0;     // 点火车后小乘客加速挥手到何时（秒）
+  var whistleBurstUntil = 0;  // 点火车后汽笛光环连发到何时（秒，纯视觉不出声）
 
   function destPoint() {
     var portrait = H > W;
@@ -767,7 +767,8 @@
   // 车窗里的小乘客剪影：小猫 / 小兔 / 小熊 / 小狗 / 小朋友，挥着手
   function drawPassenger(kind, x, y, w, h, time, phase) {
     var cx = x + w * 0.46;
-    var headY = y + h * 0.5;
+    var boosting = time < waveBoostUntil;
+    var headY = y + h * 0.5 - (boosting ? Math.abs(Math.sin(time * 9 + phase)) * h * 0.09 : 0);
     var headR = w * 0.21;
     ctx.fillStyle = "rgba(74,32,28,.82)";
     ctx.strokeStyle = "rgba(74,32,28,.82)";
@@ -841,7 +842,7 @@
     }
     // 挥手的手臂（左右摆动）
     var shoulderX = cx + w * 0.24, shoulderY = y + h * 0.74;
-    var wave = Math.sin(time * 5.2 + phase) * 0.5;
+    var wave = Math.sin(time * (boosting ? 11.5 : 5.2) + phase) * (boosting ? 0.9 : 0.5);
     var armAngle = -1.95 + wave;
     var armLen = h * 0.42;
     var handX = shoulderX + Math.cos(armAngle) * armLen;
@@ -1381,15 +1382,6 @@
       });
     }
   }
-  // 列车鸣笛：光环 + 音符（音乐开着时还有合成汽笛声）
-  function playWhistle() {
-    if (typeof audioCtx === "undefined" || !audioCtx || !musicOn) return;
-    var now = audioCtx.currentTime + 0.03;
-    [311.13, 369.99, 466.16].forEach(function (freq) {
-      playNote(freq, now, 1.15, 0.05, "triangle");
-      playNote(freq, now + 1.35, 0.8, 0.04, "triangle");
-    });
-  }
 
   /* ---------- 主循环 ---------- */
   var lastTs = 0;
@@ -1525,7 +1517,6 @@
     // 驶近光门：鸣笛光效 + 烟花 + 金粉雨，循环往复
     if (trainT >= 0.76 && !celebrating) {
       celebrating = true;
-      playWhistle();
       var gd = destPoint();
       spawnFirework(gd.x - W * 0.06, gd.y - H * 0.16);
       spawnGold(reduced ? 24 : 60);
@@ -1564,6 +1555,7 @@
     ctx.restore();
 
     // 车厢（从后往前画）
+    var carriageHits = [];
     for (var ci = 3; ci >= 1; ci--) {
       var ct = trainT - gap * ci;
       if (ct < -0.06) continue;
@@ -1573,6 +1565,7 @@
       ctx.translate(cp.x, cp.y - 4);
       ctx.rotate(cp.angle);
       var cs = trainScale(Math.max(0, ct));
+      carriageHits.push({ x: cp.x, y: cp.y - 4, angle: cp.angle, scale: cs });
       ctx.scale(cs, cs);
       drawCarriage(time, ci * 1.7, ci - 1);
       ctx.restore();
@@ -1598,18 +1591,23 @@
     ctx.scale(ls, ls);
     drawLocomotive(time);
     ctx.restore();
+    trainHit = {
+      loco: { x: locoPos.x, y: locoPos.y - 4, angle: locoPos.angle, scale: ls },
+      carriages: carriageHits, fade: fade
+    };
 
-    // 鸣笛光环与音符（驶近光门时从汽笛处扩散）
-    if (celebrating && trainT < 1.0 && fade > 0.5 && time - lastWhistleAt > 0.55) {
+    // 鸣笛光环与音符字形（驶近光门或点火车时从汽笛处扩散，纯视觉不出声）
+    var whistleActive = (celebrating && trainT < 1.0) || time < whistleBurstUntil;
+    if (whistleActive && fade > 0.3 && time - lastWhistleAt > (time < whistleBurstUntil ? 0.17 : 0.55)) {
       lastWhistleAt = time;
       var wca = Math.cos(locoPos.angle), wsa = Math.sin(locoPos.angle);
       var wx = locoPos.x + (10 * wca + 62 * wsa) * ls;
       var wy = locoPos.y - 4 + (10 * wsa - 62 * wca) * ls;
-      if (whistleRings.length < 10) {
+      if (whistleRings.length < 14) {
         whistleRings.push({ x: wx, y: wy, r: 8, life: 1, angle: locoPos.angle });
       }
-      if (musicNotes.length < 8) {
-        musicNotes.push({
+      if (noteGlyphs.length < 12) {
+        noteGlyphs.push({
           x: wx, y: wy - 8, vy: -34 - Math.random() * 16,
           vx: 12 + Math.random() * 20, life: 1,
           glyph: Math.random() < 0.5 ? "♪" : "♫",
@@ -1630,8 +1628,8 @@
         ctx.stroke();
       });
     });
-    musicNotes = musicNotes.filter(function (n) { return n.life > 0; });
-    musicNotes.forEach(function (n) {
+    noteGlyphs = noteGlyphs.filter(function (n) { return n.life > 0; });
+    noteGlyphs.forEach(function (n) {
       n.x += (n.vx + Math.sin(time * 3 + n.phase) * 12) * dt;
       n.y += n.vy * dt;
       n.life -= dt * 0.55;
@@ -1770,9 +1768,10 @@
   }
   requestAnimationFrame(frame);
 
-  /* ---------- 互动：点放灯笼 / 拖环绕 ---------- */
+  /* ---------- 互动：点火车 / 点天空烟花 / 点下方许愿灯 / 长按金粉雨 / 拖动环绕 ---------- */
   var hint = document.getElementById("hint");
   var pointer = null;
+  var lastTrailAt = 0;
 
   function spawnLantern(x, y, countWish) {
     if (lanterns.length >= 12) lanterns.shift();
@@ -1786,7 +1785,12 @@
       age: 0, life: 1
     });
     wishIndex++;
-    for (var i = 0; i < 14 && sparkles.length < 130; i++) {
+    burstSparkles(x, y, 14);
+    hint.classList.add("dim");
+  }
+
+  function burstSparkles(x, y, count) {
+    for (var i = 0; i < count && sparkles.length < 150; i++) {
       var a = Math.random() * Math.PI * 2;
       var v = 26 + Math.random() * 80;
       sparkles.push({
@@ -1795,111 +1799,122 @@
         r: 1 + Math.random() * 2, life: 0.7 + Math.random() * 0.5
       });
     }
-    hint.classList.add("dim");
   }
+
+  // 点中火车判定：把点击点转到车头/每节车厢的本地坐标里比对（含触摸余量）
+  function hitTrain(x, y) {
+    if (!trainHit || trainHit.fade < 0.25) return false;
+    var parts = [{ box: trainHit.loco, x0: -66, x1: 72, y0: -82, y1: 12 }];
+    trainHit.carriages.forEach(function (c) {
+      parts.push({ box: c, x0: -62, x1: 62, y0: -68, y1: 12 });
+    });
+    for (var i = 0; i < parts.length; i++) {
+      var b = parts[i].box;
+      var dx = x - b.x, dy = y - b.y;
+      var cos = Math.cos(-b.angle), sin = Math.sin(-b.angle);
+      var lx = (dx * cos - dy * sin) / b.scale;
+      var ly = (dx * sin + dy * cos) / b.scale;
+      if (lx >= parts[i].x0 && lx <= parts[i].x1 && ly >= parts[i].y0 && ly <= parts[i].y1) return true;
+    }
+    return false;
+  }
+
+  // 点火车：汽笛光环连发 + 车厢窗小乘客加速挥手蹦跳（不出声）
+  function triggerTrainWhistle(x, y) {
+    var now = performance.now() / 1000;
+    waveBoostUntil = now + 3;
+    whistleBurstUntil = now + 1.7;
+    lastWhistleAt = -9;
+    burstSparkles(x, y, 22);
+    spawnGold(reduced ? 10 : 22);
+    hint.classList.add("dim");
+    showToast("小乘客们在向你挥手");
+  }
+
+  function clearLongPress() {
+    if (!pointer) return;
+    if (pointer.longTimer) { clearTimeout(pointer.longTimer); pointer.longTimer = null; }
+    if (pointer.goldTimer) { clearInterval(pointer.goldTimer); pointer.goldTimer = null; }
+  }
+
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
   canvas.addEventListener("pointerdown", function (e) {
     pointer = {
       id: e.pointerId, x: e.clientX, y: e.clientY,
       startX: e.clientX, startY: e.clientY,
       yaw0: yawTarget, pitch0: pitchTarget,
-      t: performance.now(), dragged: false
+      t: performance.now(), dragged: false,
+      longPressed: false, longTimer: null, goldTimer: null
     };
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    // 长按 550ms：金粉雨（按住期间持续下，松手停）
+    var thisPointer = pointer;
+    pointer.longTimer = setTimeout(function () {
+      if (pointer !== thisPointer || thisPointer.dragged) return;
+      thisPointer.longPressed = true;
+      spawnGold(reduced ? 40 : 95);
+      burstSparkles(thisPointer.x, thisPointer.y, 18);
+      hint.classList.add("dim");
+      showToast("金粉雨来啦");
+      thisPointer.goldTimer = setInterval(function () {
+        spawnGold(reduced ? 8 : 20);
+      }, 200);
+    }, 550);
   });
   canvas.addEventListener("pointermove", function (e) {
     if (!pointer || e.pointerId !== pointer.id) return;
+    pointer.x = e.clientX; pointer.y = e.clientY;
     var dx = e.clientX - pointer.startX;
     var dy = e.clientY - pointer.startY;
-    if (Math.abs(dx) + Math.abs(dy) > 9) pointer.dragged = true;
+    if (Math.abs(dx) + Math.abs(dy) > 9 && !pointer.longPressed) {
+      if (!pointer.dragged) clearLongPress();
+      pointer.dragged = true;
+    }
     if (pointer.dragged) {
       yawTarget = Math.max(-1, Math.min(1, pointer.yaw0 + dx / Math.max(240, W * 0.55)));
       pitchTarget = Math.max(-0.6, Math.min(0.6, pointer.pitch0 + dy / Math.max(240, H * 0.55)));
       hint.classList.add("dim");
+      // 拖动时指尖拖出星屑，环绕更有感觉
+      var nowMs = performance.now();
+      if (nowMs - lastTrailAt > 55) {
+        lastTrailAt = nowMs;
+        burstSparkles(e.clientX, e.clientY, 2);
+      }
     }
   });
   function endPointer(e) {
     if (!pointer || e.pointerId !== pointer.id) return;
+    var wasLong = pointer.longPressed;
+    var wasDragged = pointer.dragged;
     var quick = performance.now() - pointer.t < 600;
-    if (!pointer.dragged && quick) spawnLantern(e.clientX, e.clientY);
+    clearLongPress();
     pointer = null;
+    if (wasLong || wasDragged || !quick) return;
+    var x = e.clientX, y = e.clientY;
+    if (hitTrain(x, y)) {
+      triggerTrainWhistle(x, y);
+    } else if (y < H * 0.42) {
+      // 点天空：就在点的位置放烟花
+      spawnFirework(x, y);
+      burstSparkles(x, y, 10);
+      hint.classList.add("dim");
+    } else {
+      // 点下方：放许愿灯笼，升空化星计数，集满 5 盏触发满天星河
+      spawnLantern(x, y);
+    }
   }
   canvas.addEventListener("pointerup", endPointer);
-  canvas.addEventListener("pointercancel", function () { pointer = null; });
+  canvas.addEventListener("pointercancel", function () {
+    clearLongPress();
+    pointer = null;
+  });
 
   // 桌面鼠标移动轻微视差
   window.addEventListener("pointermove", function (e) {
     if (e.pointerType !== "mouse" || pointer) return;
     yawTarget = (e.clientX / W - 0.5) * 0.55;
     pitchTarget = (e.clientY / H - 0.5) * 0.35;
-  });
-
-  /* ---------- 音乐（合成旋律） ---------- */
-  var audioCtx = null, musicTimer = null, musicOn = false, noteStep = 0;
-  // 温暖的五声音阶音乐盒旋律（原创）
-  var MELODY = [
-    523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 587.33,
-    659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 0,
-    440.0, 523.25, 587.33, 659.25, 587.33, 523.25, 440.0, 392.0,
-    440.0, 523.25, 587.33, 523.25, 440.0, 0, 392.0, 0
-  ];
-  var BASS = [261.63, 196.0, 220.0, 196.0];
-
-  function playNote(freq, when, dur, vol, type) {
-    var osc = audioCtx.createOscillator();
-    var gain = audioCtx.createGain();
-    osc.type = type || "sine";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0, when);
-    gain.gain.linearRampToValueAtTime(vol, when + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(when);
-    osc.stop(when + dur + 0.05);
-    // 泛音，让音色像音乐盒
-    if (type !== "triangle") {
-      var osc2 = audioCtx.createOscillator();
-      var gain2 = audioCtx.createGain();
-      osc2.type = "sine";
-      osc2.frequency.value = freq * 2;
-      gain2.gain.setValueAtTime(0, when);
-      gain2.gain.linearRampToValueAtTime(vol * 0.32, when + 0.015);
-      gain2.gain.exponentialRampToValueAtTime(0.0001, when + dur * 0.6);
-      osc2.connect(gain2).connect(audioCtx.destination);
-      osc2.start(when);
-      osc2.stop(when + dur);
-    }
-  }
-  function scheduleStep() {
-    if (!musicOn || !audioCtx) return;
-    var now = audioCtx.currentTime + 0.06;
-    var freq = MELODY[noteStep % MELODY.length];
-    if (freq) playNote(freq, now, 1.5, 0.16);
-    if (noteStep % 8 === 0) {
-      playNote(BASS[(noteStep / 8) % BASS.length], now, 3.4, 0.07, "triangle");
-    }
-    noteStep++;
-  }
-  var musicBtn = document.getElementById("music-btn");
-  musicBtn.addEventListener("click", function () {
-    if (!audioCtx) {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) { showToast("这个浏览器不支持音乐播放"); return; }
-      audioCtx = new AC();
-    }
-    if (audioCtx.state === "suspended") audioCtx.resume();
-    musicOn = !musicOn;
-    musicBtn.classList.toggle("muted", !musicOn);
-    musicBtn.setAttribute("aria-pressed", musicOn ? "true" : "false");
-    if (musicOn) {
-      noteStep = 0;
-      scheduleStep();
-      musicTimer = setInterval(scheduleStep, 460);
-      showToast("音乐已开启");
-    } else {
-      clearInterval(musicTimer);
-      showToast("音乐已关闭");
-    }
   });
 
   /* ---------- 全屏 ---------- */
